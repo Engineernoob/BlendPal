@@ -50,10 +50,46 @@ class BlendPalProperties(bpy.types.PropertyGroup):
         name="Tab",
         items=[
             ("CHAT",     "💬 Chat",     "Chat with BlendPal AI"),
+            ("ANIMATE",  "🎬 Animate",  "AI animation & presets"),
             ("SCENE",    "🔍 Scene",    "Current scene inspector"),
             ("SETTINGS", "⚙️ Settings", "Model & connection settings"),
         ],
         default="CHAT",
+    )
+
+    # ── Animation ────────────────────────────────────────────────
+    anim_prompt: bpy.props.StringProperty(
+        name="Animation Prompt",
+        description="Describe the animation you want",
+        default="", maxlen=2048,
+    )
+    cam_anim_prompt: bpy.props.StringProperty(
+        name="Camera Prompt",
+        description="Describe the camera move (e.g. 'orbit slowly around the scene')",
+        default="", maxlen=2048,
+    )
+    char_anim_prompt: bpy.props.StringProperty(
+        name="Character Prompt",
+        description="Describe the character animation (e.g. 'walk forward and wave')",
+        default="", maxlen=2048,
+    )
+    anim_fps: bpy.props.IntProperty(
+        name="FPS",
+        description="Frames per second for presets",
+        default=24, min=12, max=120,
+    )
+    anim_duration: bpy.props.FloatProperty(
+        name="Duration (sec)",
+        description="Duration for preset animations",
+        default=3.0, min=0.5, max=30.0,
+    )
+    anim_sub_tab: bpy.props.EnumProperty(
+        name="Animation Sub-Tab",
+        items=[
+            ("CAMERA",    "🎥 Camera",    "Camera animation"),
+            ("CHARACTER", "🧍 Character", "Character & rig animation"),
+        ],
+        default="CAMERA",
     )
 
 

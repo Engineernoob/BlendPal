@@ -1,12 +1,15 @@
 """
-panels.py  —  BlendPal v2
-Tabbed sidebar UI: Chat | Scene | Settings
+panels.py  —  BlendPal v4
+Tabbed sidebar UI: Chat | 🎥 Camera | 🧍 Character | Scene | Settings
 """
 
 import bpy
 import json
-from .scene_inspector import get_scene_summary, scene_summary_as_text
+from .scene_inspector import get_scene_summary
 from . import chat_history
+from . import animation_presets as anim
+from . import camera_animation as cam_anim
+from . import character_animation as char_anim
 
 
 QUICK_PROMPTS = [
@@ -52,9 +55,9 @@ class BLENDPAL_PT_Root(bpy.types.Panel):
         layout.separator(factor=0.5)
         row = layout.row(align=True)
         row.prop_enum(props, "active_tab", "CHAT")
+        row.prop_enum(props, "active_tab", "ANIMATE")
         row.prop_enum(props, "active_tab", "SCENE")
         row.prop_enum(props, "active_tab", "SETTINGS")
-
 
 # ══════════════════════════════════════════════════════════════
 #  CHAT TAB
@@ -71,12 +74,6 @@ class BLENDPAL_PT_Chat(bpy.types.Panel):
     @classmethod
     def poll(cls, context):
         return context.scene.blendpal.active_tab == "CHAT"
-
-    def draw(self, context):
-        layout = self.layout
-        props = context.scene.blendpal
-
-        # ── Chat log ────────────────────────────────────────
         messages = chat_history.get_messages(context)
         if messages:
             chat_box = layout.box()
@@ -186,6 +183,157 @@ class BLENDPAL_PT_Presets(bpy.types.Panel):
 
 
 # ══════════════════════════════════════════════════════════════
+#  ANIMATE TAB  (sub-tabs: Camera | Character)
+# ══════════════════════════════════════════════════════════════
+
+class BLENDPAL_PT_Animate(bpy.types.Panel):
+    bl_label = ""
+    bl_idname = "BLENDPAL_PT_Animate"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "BlendPal"
+    bl_parent_id = "BLENDPAL_PT_Root"
+
+    @classmethod
+    def poll(cls, context):
+        return context.scene.blendpal.active_tab == "ANIMATE"
+
+    def draw(self, context):
+        layout = self.layout
+        props = context.scene.blendpal
+
+        # Sub-tab selector
+        row = layout.row(align=True)
+        row.prop_enum(props, "anim_sub_tab", "CAMERA")
+        row.prop_enum(props, "anim_sub_tab", "CHARACTER")
+
+        layout.separator(factor=0.3)
+
+        # Shared FPS / Duration
+        timing_row = layout.row(align=True)
+        timing_row.prop(props, "anim_fps")
+        timing_row.prop(props, "anim_duration")
+
+        layout.separator(factor=0.3)
+
+        # ── CAMERA SUB-TAB ───────────────────────────────────
+        if props.anim_sub_tab == "CAMERA":
+
+            # AI Prompt
+            ai_box = layout.box()
+            ai_box.label(text="AI Camera Prompt", icon="BLENDER")
+            ai_box.prop(props, "cam_anim_prompt", text="")
+            send_row = ai_box.row()
+            send_row.scale_y = 1.4
+            if props.is_loading:
+                send_row.enabled = False
+                send_row.operator("blendpal.camera_ai_animate",
+                                  text="Generating...", icon="SORTTIME")
+            else:
+                send_row.operator("blendpal.camera_ai_animate",
+                                  text="✨ Animate Camera", icon="CAMERA_DATA")
+            hint = ai_box.column(align=True)
+            hint.scale_y = 0.75
+            hint.label(text='e.g. "slowly orbit around the cabin"')
+            hint.label(text='     "dolly in toward the character"')
+            hint.label(text='     "handheld documentary feel"')
+            hint.label(text='     "dramatic crane reveal from below"')
+
+            layout.separator(factor=0.4)
+
+            # Orbit presets
+            orb_box = layout.box()
+            orb_box.label(text="Orbit Shots", icon="SPHERE")
+            col = orb_box.column(align=True)
+            for pid, label, _, _ in cam_anim.ORBIT_PRESETS:
+                op = col.operator("blendpal.apply_camera_preset", text=label)
+                op.preset_id = pid
+
+            layout.separator(factor=0.3)
+
+            # Fly-through / dolly presets
+            fly_box = layout.box()
+            fly_box.label(text="Fly-Through & Dolly Shots", icon="VIEW_CAMERA")
+            col = fly_box.column(align=True)
+            for pid, label, _, _ in cam_anim.FLYTHROUGH_PRESETS:
+                op = col.operator("blendpal.apply_camera_preset", text=label)
+                op.preset_id = pid
+
+        # ── CHARACTER SUB-TAB ────────────────────────────────
+        elif props.anim_sub_tab == "CHARACTER":
+
+            # Build rig button
+            rig_box = layout.box()
+            rig_box.label(text="Quick Rig Builder", icon="ARMATURE_DATA")
+            rig_box.operator("blendpal.build_character_rig",
+                             text="🧍 Build Biped Rig + Mesh", icon="ADD")
+            hint = rig_box.column(align=True)
+            hint.scale_y = 0.7
+            hint.label(text="Generates a rigged character from scratch.")
+            hint.label(text="Select it, then use poses & animations below.")
+
+            layout.separator(factor=0.4)
+
+            # AI Prompt
+            ai_box = layout.box()
+            ai_box.label(text="AI Character Prompt", icon="BLENDER")
+            ai_box.prop(props, "char_anim_prompt", text="")
+            send_row = ai_box.row()
+            send_row.scale_y = 1.4
+            if props.is_loading:
+                send_row.enabled = False
+                send_row.operator("blendpal.character_ai_animate",
+                                  text="Generating...", icon="SORTTIME")
+            else:
+                send_row.operator("blendpal.character_ai_animate",
+                                  text="✨ Animate Character", icon="POSE_HLT")
+            hint = ai_box.column(align=True)
+            hint.scale_y = 0.75
+            hint.label(text='e.g. "make the character wave hello"')
+            hint.label(text='     "walk forward 3 steps then stop"')
+            hint.label(text='     "victory arms raised celebration"')
+
+            layout.separator(factor=0.4)
+
+            # Static Poses
+            pose_box = layout.box()
+            pose_box.label(text="Pose Presets  (sets at current frame)",
+                           icon="POSE_HLT")
+            col = pose_box.column(align=True)
+            for pose_id, label, _ in char_anim.POSE_PRESETS:
+                op = col.operator("blendpal.apply_pose_preset", text=label)
+                op.pose_id = pose_id
+
+            layout.separator(factor=0.3)
+
+            # Animation Presets
+            anim_box = layout.box()
+            anim_box.label(text="Animation Presets", icon="ACTION")
+            col = anim_box.column(align=True)
+            for pid, label, _, _ in char_anim.ANIM_PRESETS:
+                op = col.operator("blendpal.apply_char_anim_preset", text=label)
+                op.preset_id = pid
+
+        layout.separator(factor=0.5)
+
+        # ── Shared Playback ──────────────────────────────────
+        pb_box = layout.box()
+        pb_box.label(text="Playback", icon="TIME")
+        pb_row = pb_box.row(align=True)
+        pb_row.operator("blendpal.play_animation", text="▶ Play / Pause", icon="PLAY")
+        frame_row = pb_box.row(align=True)
+        go_s = frame_row.operator("blendpal.go_to_frame", text="|◀ Start")
+        go_s.frame = context.scene.frame_start
+        go_e = frame_row.operator("blendpal.go_to_frame", text="End ▶|")
+        go_e.frame = context.scene.frame_end
+        pb_box.label(
+            text=f"Frame: {context.scene.frame_current}  "
+                 f"({context.scene.frame_start}–{context.scene.frame_end})"
+        )
+        layout.operator("blendpal.clear_keyframes", icon="X")
+
+
+# ══════════════════════════════════════════════════════════════
 #  SCENE TAB
 # ══════════════════════════════════════════════════════════════
 
@@ -212,6 +360,7 @@ class BLENDPAL_PT_Scene(bpy.types.Panel):
             box.label(text="Scene Stats", icon="SCENE_DATA")
             col = box.column(align=True)
             col.scale_y = 0.85
+
             col.label(text=f"Meshes:     {stats['mesh_objects']}")
             col.label(text=f"Lights:     {stats['total_lights']}")
             col.label(text=f"Cameras:    {stats['total_cameras']}")
@@ -339,6 +488,7 @@ classes = [
     BLENDPAL_PT_Root,
     BLENDPAL_PT_Chat,
     BLENDPAL_PT_Presets,
+    BLENDPAL_PT_Animate,
     BLENDPAL_PT_Scene,
     BLENDPAL_PT_Settings,
 ]
